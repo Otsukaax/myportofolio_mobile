@@ -1,16 +1,20 @@
 # MyPortfolio Mobile - Pemrograman Berbasis Platform
 
+[![CI](https://github.com/Otsukaax/myportofolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/Otsukaax/myportofolio_mobile/actions/workflows/main.yaml)
+
 | Atribut | Informasi |
 | :--- | :--- |
 | **Nama** | Azka Nur Jauhar |
 | **NPM** | 2506612410 |
 | **Kelas** | PBP B |
-| **Tautan Repositori** | [https://github.com/Otsukaax/myportofolio_mobile](https://github.com/Otsukaax/myportofolio_mobile) |
+| **Tautan Repositori Mobile** | [https://github.com/Otsukaax/myportofolio_mobile](https://github.com/Otsukaax/myportofolio_mobile) |
+| **Tautan Repositori Backend Django** | [https://github.com/Otsukaax/myportofolio](https://github.com/Otsukaax/myportofolio) |
+| **URL Backend Deployed (PWS)** | [https://azka-nur-myportofolio.pws.cs.ui.ac.id](https://azka-nur-myportofolio.pws.cs.ui.ac.id) |
 
 ---
 
 ## Deskripsi Proyek
-**MyPortfolio Mobile** adalah aplikasi portofolio pribadi berbasis multiplatform yang dibangun menggunakan *framework* **Flutter** dan bahasa pemrograman **Dart**. Aplikasi ini memperluas ekosistem portofolio pribadi ke ranah perangkat bergerak (*mobile*), melanjutkan fondasi web Django yang telah dikembangkan sebelumnya. Pada tahap awal ini, aplikasi mengimplementasikan konsep dasar antarmuka deklaratif Flutter (*widget tree*), pemisahan modul tata letak, pengelolaan profil pengguna, serta tombol aksi bertema dengan umpan balik interaktif.
+**MyPortfolio Mobile** adalah aplikasi portofolio pribadi berbasis multiplatform yang dibangun menggunakan *framework* **Flutter** dan bahasa pemrograman **Dart**. Aplikasi ini memperluas ekosistem portofolio pribadi ke ranah perangkat bergerak (*mobile*), terintegrasi dengan backend **Django REST Framework (DRF)** (`myportofolio`) menggunakan serialisasi JSON (`json_serializable`), autentikasi berbasis token (`TokenAuthentication`), penyimpanan sesi aman (`flutter_secure_storage`), serta pipeline CI/CD GitHub Actions (`very_good_workflows` + build APK release).
 
 ---
 
@@ -19,6 +23,7 @@
 ### Prasyarat:
 * [Flutter SDK](https://docs.flutter.dev/get-started/install) (versi stable terbaru)
 * Dart SDK (sudah terintegrasi dengan Flutter SDK)
+* Backend Django [myportofolio](https://github.com/Otsukaax/myportofolio) yang berjalan secara lokal (`python manage.py runserver`) atau melalui server yang telah di-deploy
 * Perangkat target: Android Emulator / Perangkat Android Fisik (dengan USB Debugging) / Google Chrome (untuk web)
 
 ### Langkah Instalasi dan Eksekusi:
@@ -34,15 +39,29 @@
    ```bash
    flutter pub get
    ```
-4. Jalankan aplikasi pada perangkat yang tersedia:
-   * Menjalankan pada Google Chrome:
+4. Hasilkan berkas serialisasi JSON (`*.g.dart`) menggunakan `build_runner` (berkas `*.g.dart` dikecualikan dari Git):
+   ```bash
+   dart run build_runner build --delete-conflicting-outputs
+   ```
+5. Jalankan aplikasi dengan mengarahkan `API_BASE_URL` ke server backend Django:
+   * Menjalankan pada Google Chrome (backend lokal di port `8000`):
      ```bash
-     flutter run -d chrome
+     flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
      ```
-   * Menjalankan pada emulator/perangkat yang aktif:
+   * Menjalankan pada Android Emulator (default mengarah ke `http://10.0.2.2:8000`):
      ```bash
      flutter run
      ```
+   * Menjalankan terhadap URL backend yang telah di-deploy:
+     ```bash
+     flutter run -d chrome --dart-define=API_BASE_URL=https://azka-nur-myportofolio.pws.cs.ui.ac.id
+     ```
+6. Menjalankan pemeriksaan format, analisis statis, dan pengujian otomatis:
+   ```bash
+   dart format --output=none --set-exit-if-changed lib test
+   flutter analyze
+   flutter test
+   ```
 
 ---
 
@@ -227,3 +246,48 @@
 
 ### 5. Tautan Log Percakapan & Prompting
 * Ringkasan transkrip percakapan dan *log prompting* proses pengerjaan Tugas 8 didokumentasikan pada berkas [AI_CHAT_LOG_WEEK8.md](AI_CHAT_LOG_WEEK8.md).
+
+---
+
+### Assignment 9
+
+1. **Mengapa kita menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` alih-alih mengirim objek `Map<String, dynamic>` mentah langsung dari *widget*? Jelaskan satu *bug* yang dicegah atau dapat dicegah oleh pendekatan ini pada model bagianmu.**
+
+   Menggunakan kelas model dengan `json_serializable` menjaga *type safety* dan memisahkan logika data dari *widget*, sehingga kesalahan *typo* atau tipe data yang salah sudah dicegah sejak saat *compile*, berbeda dengan `Map<String, dynamic>` mentah yang baru gagal saat *runtime*. `@JsonSerializable(fieldRename: FieldRename.snake)` otomatis mengubah penamaan Dart (`camelCase`) ke format Django (`snake_case`), sedangkan `@JsonKey(includeToJson: false)` mencegah *field* *read-only* dari server (seperti `id`, `is_current`, `star_count`, `is_starred`, dan `starred_by_names`) ikut terkirim saat `POST`/`PUT`/`PATCH`. Contoh *bug* yang dapat dicegah pada model `Education` adalah terkirimnya `"id": null` atau *key* `camelCase` seperti `"startedAt"` alih-alih `"started_at"`, yang akan membuat `EducationSerializer` di DRF menganggap *field* wajib `started_at` kosong dan langsung menolaknya dengan `400 Bad Request`.
+
+2. **Mengapa `Future` yang diteruskan ke `FutureBuilder` harus diinisialisasi di dalam `initState()` alih-alih langsung di dalam `build()`, dan mengapa `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons HTTP non-2xx?**
+
+   `Future` harus diinisialisasi di `initState()` karena `build()` bisa dipanggil berulang kali setiap UI diperbarui (seperti saat `setState()` atau keyboard muncul). Kalau diletakkan di `build()`, HTTP *request* akan ditembak ulang terus-menerus sehingga boros jaringan dan membuat UI berkedip atau *flickering*. Sementara itu, `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons non-2xx agar informasi seperti `statusCode` `400`, `401`, atau `500` tidak hilang, sehingga `FutureBuilder` dapat menangkapnya lewat `snapshot.hasError` untuk menampilkan pesan *error* yang jelas.
+
+3. **Bandingkan `SessionAuthentication` milik Django (dari Tutorial 04/07) dengan `TokenAuthentication` milik DRF (dari Tutorial 10). Mengapa `myportfolio_mobile` menggunakan `TokenAuthentication` sementara `SessionAuthentication` tetap diaktifkan pada *backend* Django?**
+
+   `SessionAuthentication` berbasis *cookie* (`sessionid`) yang dikirim otomatis oleh *browser* sehingga membutuhkan proteksi CSRF dan cocok untuk aplikasi web, sedangkan `TokenAuthentication` mengirim token secara eksplisit lewat header `Authorization: Token <key>` tanpa memerlukan CSRF sehingga cocok untuk klien *mobile* atau lintas platform. `myportofolio_mobile` menggunakan `TokenAuthentication` karena aplikasi Flutter tidak berjalan di *browser* sehingga tidak punya mekanisme *cookie* dan CSRF otomatis. Meski begitu, `SessionAuthentication` tetap diaktifkan di *backend* Django agar situs web portofolio, Django Admin, dan DRF Browsable API tetap bisa digunakan lewat *browser* secara bersamaan.
+
+4. **Jelaskan peran *job* `build` (`very_good_workflows`) dan `build_apk` dalam *pipeline* `.github/workflows/main.yaml` milikmu (termasuk pemeriksaan apa saja yang dijalankan `very_good_workflows` di balik layar). Mengapa berkas `*.g.dart` dimasukkan ke `.gitignore` meskipun CI membutuhkannya untuk menganalisis dan membangun aplikasi?**
+
+   Di `.github/workflows/main.yaml`, *job* `build` (`very_good_workflows`) berperan sebagai pengecek kualitas kode dengan menjalankan instalasi dependensi (`flutter pub get`), pemeriksaan format (`dart format`), analisis statis (`flutter analyze`), serta pengujian dan *code coverage* (`flutter test`). Setelah semua lulus, *job* `build_apk` bertugas mengompilasi proyek menjadi berkas `.apk` agar siap diunduh dan diuji di Android. Sementara itu, berkas `*.g.dart` dimasukkan ke `.gitignore` karena merupakan *generated code* hasil `build_runner`; mengabaikannya mencegah riwayat *commit* kotor, *merge conflict*, dan berkas yang tidak sinkron, sedangkan di CI berkas tersebut cukup di-generate ulang sebelum proses analisis dan *build*.
+
+---
+
+## AI Disclosure Week 9
+
+### 1. Tools yang Digunakan
+* **Gemini 4 Hydrogen (Antigravity)**
+
+### 2. Strategi Prompting
+* Menggunakan pendekatan *incremental* per tahap checklist Tugas 9: pemetaan kebutuhan terhadap proyek pasca-Tutorial 10, diskusi pemetaan field model `Education` terhadap serializer Django, review mandiri tiap bagian implementasi, permintaan pseudocode untuk unit test `MockClient`, hingga pembaruan dokumentasi.
+* Meminta verifikasi otomatis (`dart format`, `flutter analyze`, dan `flutter test`) setelah setiap komponen selesai diimplementasikan agar kode tetap bersih dan siap lolos CI GitHub Actions.
+
+### 3. Bagian yang Dibantu AI
+* Menganalisis checklist Tugas 9 serta memetakan field `EducationSerializer` di backend Django (`myportofolio/main/serializers.py`) ke rancangan model `Education` di Flutter.
+* Mereview implementasi `Education`, `ApiClient`, `EducationListScreen`, `EducationDetailScreen`, refactor `EducationFormPage`, serta workflow `.github/workflows/main.yaml`.
+* Menyusun pseudocode skenario pengujian untuk `test/api_client_test.dart` menggunakan `MockClient` (GET 200, POST 201 dengan header token dan pengecualian field *read-only*, error 401/500, serta `obtainToken` dan `logout`).
+* Membantu memperbarui *badge* CI, *Setup Guide* (`build_runner` dan `--dart-define=API_BASE_URL`), kerangka bagian `### Assignment 9`, dan *AI Disclosure* pada `README.md`.
+
+### 4. Analisis Kritis & Keputusan/Koreksi Mandiri
+* **Penyelarasan Tipe Data `gpa` dan Format Tanggal**: Berdasarkan perilaku bawaan DRF `DecimalField` yang menserialisasi angka desimal sebagai string (atau `null`), diputuskan memodelkan `gpa` sebagai `String?` serta mengonversi input GPA kosong menjadi `null` saat `POST` (bukan string kosong `""`) agar menghindari galat tipe saat deserialisasi maupun validasi desimal DRF. Format tanggal tetap mempertahankan `"YYYY-MM-DD"` sesuai implementasi `EducationFormPage` pada Tugas 8.
+* **Kelengkapan Field *Read-Only* untuk Detail Screen**: Seluruh field *read-only* dari `EducationSerializer` (`id`, `isCurrent`, `starCount`, `isStarred`, `starredByNames`) tetap dimasukkan ke model `Education` dengan `@JsonKey(includeToJson: false)` dan nilai default aman agar `EducationDetailScreen` menampilkan seluruh informasi entri tanpa mengganggu payload `POST`.
+* **Implementasi Mandiri & Unit Test `MockClient`**: Seluruh kode produksi pada `lib/models/education.dart`, `lib/services/api_client.dart`, `lib/screens/education_list_screen.dart`, `lib/screens/education_detail_screen.dart`, `lib/screens/education_form.dart`, navigasi pada `menu.dart`, `experience_card.dart`, `left_drawer.dart`, serta penerjemahan pseudocode menjadi `test/api_client_test.dart` ditulis secara mandiri dan diverifikasi lulus seluruh 6 pengujian otomatis tanpa isu analyzer.
+
+### 5. Tautan Log Percakapan & Prompting
+* Ringkasan transkrip percakapan dan *log prompting* proses pengerjaan Tugas 9 didokumentasikan pada berkas [AI_CHAT_LOG_WEEK9.md](AI_CHAT_LOG_WEEK9.md).

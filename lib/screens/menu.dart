@@ -16,6 +16,7 @@ class MyHomePage extends StatelessWidget {
       Icons.add_circle,
       const Color(0xFF10B981),
     ),
+    ItemHomepage("Lihat Education", Icons.menu_book, const Color(0xFF3B82F6)),
     ItemHomepage("Tambah Education", Icons.school, const Color(0xFFD946EF)),
     ItemHomepage("Logout", Icons.logout, const Color(0xFFEF4444)),
   ];

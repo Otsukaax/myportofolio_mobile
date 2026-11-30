@@ -1,5 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class EducationFormPage extends StatefulWidget {
   const EducationFormPage({super.key});
@@ -20,6 +26,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
   DateTime? _startedAt;
   DateTime? _endedAt;
   bool _isCurrent = false;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -80,6 +87,126 @@ class _EducationFormPageState extends State<EducationFormPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final loggedIn = await ensureLoggedIn(context);
+    if (!mounted || !loggedIn) return;
+
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    final trimmedGpa = _gpa.trim();
+    final newEducation = Education(
+      institution: _institution.trim(),
+      degree: _degree.trim(),
+      gpa: trimmedGpa.isEmpty ? null : trimmedGpa,
+      startedAt: _formatDate(_startedAt!),
+      endedAt: _isCurrent || _endedAt == null ? null : _formatDate(_endedAt!),
+    );
+
+    try {
+      final created = await context.read<ApiClient>().createEducation(
+        newEducation,
+        token: token,
+      );
+      if (!mounted) return;
+
+      await showDialog(
+        context: context,
+        builder: (BuildContext dialogContext) {
+          return AlertDialog(
+            title: const Text('Education berhasil ditambahkan!'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSummaryRow('Institusi', created.institution),
+                  _buildSummaryRow('Gelar / Jurusan', created.degree),
+                  _buildSummaryRow(
+                    'IPK / GPA',
+                    (created.gpa != null && created.gpa!.isNotEmpty)
+                        ? created.gpa!
+                        : '-',
+                  ),
+                  _buildSummaryRow('Tanggal Mulai', created.startedAt),
+                  _buildSummaryRow(
+                    'Tanggal Selesai',
+                    created.isCurrent
+                        ? 'Masih berlangsung'
+                        : (created.endedAt ?? '-'),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                child: const Text('Lihat Daftar'),
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const EducationListScreen(),
+                    ),
+                  );
+                },
+              ),
+              TextButton(
+                child: const Text('OK'),
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _resetForm();
+                },
+              ),
+            ],
+          );
+        },
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 401) {
+        await context.read<AuthState>().logout();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Sesi habis (401). Silakan login ulang.'),
+            ),
+          );
+        await ensureLoggedIn(context);
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Gagal menyimpan education (${e.statusCode}).'),
+            ),
+          );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Terjadi kesalahan jaringan. Coba lagi.'),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -293,64 +420,20 @@ class _EducationFormPageState extends State<EducationFormPage> {
                         Theme.of(context).colorScheme.primary,
                       ),
                     ),
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        showDialog(
-                          context: context,
-                          builder: (BuildContext dialogContext) {
-                            return AlertDialog(
-                              title: const Text(
-                                'Education berhasil ditambahkan!',
-                              ),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _buildSummaryRow(
-                                      'Institusi',
-                                      _institution.trim(),
-                                    ),
-                                    _buildSummaryRow(
-                                      'Gelar / Jurusan',
-                                      _degree.trim(),
-                                    ),
-                                    _buildSummaryRow(
-                                      'IPK / GPA',
-                                      _gpa.trim().isEmpty ? '-' : _gpa.trim(),
-                                    ),
-                                    _buildSummaryRow(
-                                      'Tanggal Mulai',
-                                      _formatDate(_startedAt!),
-                                    ),
-                                    _buildSummaryRow(
-                                      'Tanggal Selesai',
-                                      _isCurrent
-                                          ? 'Masih berlangsung'
-                                          : (_endedAt != null
-                                                ? _formatDate(_endedAt!)
-                                                : '-'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  child: const Text('OK'),
-                                  onPressed: () {
-                                    Navigator.pop(dialogContext);
-                                    _resetForm();
-                                  },
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
-                    child: const Text(
-                      "Simpan",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            "Simpan",
+                            style: TextStyle(color: Colors.white),
+                          ),
                   ),
                 ),
               ),

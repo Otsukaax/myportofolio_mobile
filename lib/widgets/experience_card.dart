@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
@@ -95,7 +96,16 @@ class ItemCard extends StatelessWidget {
                   builder: (context) => const ExperienceFormPage(),
                 ),
               );
+            } else if (item.name == "Lihat Education") {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const EducationListScreen(),
+                ),
+              );
             } else if (item.name == "Tambah Education") {
+              final loggedIn = await ensureLoggedIn(context);
+              if (!context.mounted || !loggedIn) return;
               Navigator.push(
                 context,
                 MaterialPageRoute(
